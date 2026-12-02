@@ -7,8 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.products import Product as ProductModel
 from app.models.categories import Category as CategoryModel
+from app.models.users import User as UserModel
 from app.schemas import Product as ProductSchema, ProductCreate
 from app.db_depends import get_async_db
+from app.auth import get_current_seller
 # from app.db_depends import get_db
 
 # Создаём маршрутизатор для товаров
@@ -81,23 +83,23 @@ async def get_all_products(db: AsyncSession = Depends(get_async_db)) -> Sequence
     return products
 
 
-@router.post("/", response_model=ProductSchema, status_code=status.HTTP_201_CREATED)
-async def create_product(product: ProductCreate, db: AsyncSession = Depends(get_async_db)) -> ProductSchema:
-    """
-    Создаёт новый товар.
-    """
-    # Проверка существования категории
-    await get_category(product.category_id, db)
-
-    # Создание нового товара
-    db_product = ProductModel(**product.model_dump())
-    db.add(db_product)
-    # db.commit()
-    await db.commit()
-    # db.refresh(db_product)
-    await db.refresh(db_product)
-
-    return db_product
+# @router.post("/", response_model=ProductSchema, status_code=status.HTTP_201_CREATED)
+# async def create_product(product: ProductCreate, db: AsyncSession = Depends(get_async_db)) -> ProductSchema:
+#     """
+#     Создаёт новый товар.
+#     """
+#     # Проверка существования категории
+#     await get_category(product.category_id, db)
+#
+#     # Создание нового товара
+#     db_product = ProductModel(**product.model_dump())
+#     db.add(db_product)
+#     # db.commit()
+#     await db.commit()
+#     # db.refresh(db_product)
+#     await db.refresh(db_product)
+#
+#     return db_product
 
 
 @router.get("/category/{category_id}", response_model=list[ProductSchema], status_code=status.HTTP_200_OK)
@@ -133,47 +135,127 @@ async def get_product(product_id: int, db: AsyncSession = Depends(get_async_db))
     return db_product
 
 
-@router.put("/{product_id}", response_model=ProductSchema, status_code=status.HTTP_200_OK)
-async def update_product(product_id: int, product: ProductCreate, db: AsyncSession = Depends(get_async_db)) -> ProductSchema:
-    """
-    Обновляет товар по его ID.
-    """
-    # Проверка существования товара
-    # db_product = get_product(product_id, db)
-    db_product = await get_product_find(product_id, db)
+# @router.put("/{product_id}", response_model=ProductSchema, status_code=status.HTTP_200_OK)
+# async def update_product(product_id: int, product: ProductCreate, db: AsyncSession = Depends(get_async_db)) -> ProductSchema:
+#     """
+#     Обновляет товар по его ID.
+#     """
+#     # Проверка существования товара
+#     # db_product = get_product(product_id, db)
+#     db_product = await get_product_find(product_id, db)
+#
+#     # Проверка существования категории
+#     # get_category(product.category_id, db)
+#     await get_category(product.category_id, db)
+#
+#     # Обновление товара
+#     await db.execute(
+#         update(ProductModel)
+#         .where(ProductModel.id == product_id)
+#         .values(**product.model_dump())
+#     )
+#     # db.commit()
+#     await db.commit()
+#     # db.refresh(db_product)
+#     await db.refresh(db_product)
+#
+#     return db_product
 
-    # Проверка существования категории
-    # get_category(product.category_id, db)
+
+# @router.delete("/{product_id}", status_code=status.HTTP_200_OK)
+# async def delete_product(product_id: int, db: AsyncSession = Depends(get_async_db)) -> dict:
+#     """
+#     Удаляет товар по его ID.
+#     """
+#     # Проверка существования товара
+#     product = await get_product_find(product_id, db)
+#
+#     # Удаление товара из активных
+#     # db.execute(update(ProductModel)
+#     #            .where(ProductModel.id == product_id)
+#     #            .values(is_active=False)
+#     # )
+#     product.is_active = False
+#     # db.commit()
+#     await db.commit()
+#     return {"status": "success", "message": "Product marked as inactive"}
+
+
+# Добавление проверки прав пользователя
+
+
+@router.post("/", response_model=ProductSchema, status_code=status.HTTP_201_CREATED)
+async def create_product(
+    product: ProductCreate,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: UserModel = Depends(get_current_seller)
+):
+    """
+    Создаёт новый товар, привязанный к текущему продавцу (только для 'seller').
+    """
+    # category_result = await db.scalars(
+    #     select(CategoryModel).where(CategoryModel.id == product.category_id, CategoryModel.is_active == True)
+    # )
+    # if not category_result.first():
+    #     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Category not found or inactive")
     await get_category(product.category_id, db)
 
-    # Обновление товара
-    await db.execute(
-        update(ProductModel)
-        .where(ProductModel.id == product_id)
-        .values(**product.model_dump())
-    )
-    # db.commit()
+    db_product = ProductModel(**product.model_dump(), seller_id=current_user.id)
+    db.add(db_product)
     await db.commit()
-    # db.refresh(db_product)
-    await db.refresh(db_product)
-
+    await db.refresh(db_product)  # Для получения id и is_active из базы
     return db_product
 
 
-@router.delete("/{product_id}", status_code=status.HTTP_200_OK)
-async def delete_product(product_id: int, db: AsyncSession = Depends(get_async_db)) -> dict:
+@router.put("/{product_id}", response_model=ProductSchema)
+async def update_product(
+    product_id: int,
+    product: ProductCreate,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: UserModel = Depends(get_current_seller)
+):
     """
-    Удаляет товар по его ID.
+    Обновляет товар, если он принадлежит текущему продавцу (только для 'seller').
     """
-    # Проверка существования товара
-    product = await get_product_find(product_id, db)
-
-    # Удаление товара из активных
-    # db.execute(update(ProductModel)
-    #            .where(ProductModel.id == product_id)
-    #            .values(is_active=False)
-    # )
-    product.is_active = False
-    # db.commit()
+    result = await db.scalars(select(ProductModel).where(ProductModel.id == product_id, ProductModel.is_active == True))
+    db_product = result.first()
+    if not db_product:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+    if db_product.seller_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only update your own products")
+    category_result = await db.scalars(
+        select(CategoryModel).where(CategoryModel.id == product.category_id, CategoryModel.is_active == True)
+    )
+    if not category_result.first():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Category not found or inactive")
+    await db.execute(
+        update(ProductModel).where(ProductModel.id == product_id).values(**product.model_dump())
+    )
     await db.commit()
-    return {"status": "success", "message": "Product marked as inactive"}
+    await db.refresh(db_product)  # Для консистентности данных
+    return db_product
+
+
+@router.delete("/{product_id}", response_model=ProductSchema)
+async def delete_product(
+    product_id: int,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: UserModel = Depends(get_current_seller)
+):
+    """
+    Выполняет мягкое удаление товара, если он принадлежит текущему продавцу (только для 'seller').
+    """
+    result = await db.scalars(
+        select(ProductModel).where(ProductModel.id == product_id, ProductModel.is_active == True)
+    )
+    product = result.first()
+    if not product:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found or inactive")
+    if product.seller_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only delete your own products")
+    await db.execute(
+        update(ProductModel).where(ProductModel.id == product_id).values(is_active=False)
+    )
+    await db.commit()
+    await db.refresh(product)  # Для возврата is_active = False
+    return product
