@@ -50,7 +50,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 #     return jwt.encode(
 #         to_encode,
 #         SECRET_KEY,
-#         algorithm=ALGORITHM,
+#         algorithm=ALGORITHM
 #     )
 
 
