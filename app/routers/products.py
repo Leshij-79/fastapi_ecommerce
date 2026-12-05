@@ -11,6 +11,7 @@ from app.models.users import User as UserModel
 from app.schemas import Product as ProductSchema, ProductCreate
 from app.db_depends import get_async_db
 from app.auth import get_current_seller
+from app.services.services import get_product_find, get_category
 # from app.db_depends import get_db
 
 # Создаём маршрутизатор для товаров
@@ -18,52 +19,6 @@ router = APIRouter(
     prefix="/products",
     tags=["products"],
 )
-
-
-# def get_product(product_id: int, db: Session = Depends(get_db)) -> ProductSchema:
-# async def get_product_find(product_id: int, db: AsyncSession = Depends(get_async_db)) -> ProductSchema:
-async def get_product_find(product_id: int, db: AsyncSession) -> ProductSchema:
-    """
-    Проверка существования товара
-    :param product_id:
-    :param db:
-    :return: Выборка по товару db_product
-    """
-    # db_product = db.scalars(select(ProductModel)
-    #                         .where(ProductModel.is_active == True,
-    #                                ProductModel.id == product_id)
-    #                         ).first()
-
-    db_product = (await db.scalars(select(ProductModel)
-                            .where(ProductModel.is_active == True,
-                                   ProductModel.id == product_id)
-                            )).first()
-    if db_product is None:
-        raise HTTPException(status_code=404, detail="Product not found")
-
-    return db_product
-
-
-# async def get_category(category_id: int, db: AsyncSession = Depends(get_async_db)) -> None:
-async def get_category(category_id: int, db: AsyncSession):
-    """
-    Проверка существования категории
-    :param category_id:
-    :param db:
-    :return: None
-    """
-
-    # category = db.scalars(select(CategoryModel)
-    #                       .where(CategoryModel.is_active == True,
-    #                              CategoryModel.id == category_id)
-    #                       ).first()
-
-    category = (await db.scalars(select(CategoryModel)
-                          .where(CategoryModel.is_active == True,
-                                 CategoryModel.id == category_id)
-                          )).first()
-    if category is None:
-        raise HTTPException(status_code=400, detail="Parent category not found")
 
 
 @router.get("/", response_model=list[ProductSchema], status_code=status.HTTP_200_OK)

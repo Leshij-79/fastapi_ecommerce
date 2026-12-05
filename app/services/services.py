@@ -1,0 +1,95 @@
+import jwt
+from fastapi import HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+
+from app.schemas import Product as ProductSchema, RefreshTokenRequest
+from app.config import SECRET_KEY, ALGORITHM
+from app.models.users import User as UserModel
+from app.models.products import Product as ProductModel
+from app.models.categories import Category as CategoryModel
+
+
+async def for_tokens(body: RefreshTokenRequest, db: AsyncSession) -> UserModel:
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate refresh token",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    refresh_token = body.refresh_token
+
+    try:
+        payload = jwt.decode(refresh_token, SECRET_KEY, algorithms=[ALGORITHM])
+        email: str | None = payload.get("sub")
+        token_type: str | None = payload.get("token_type")
+
+        # Проверяем, что токен действительно refresh
+        if email is None or token_type != "refresh":
+            raise credentials_exception
+
+    except jwt.ExpiredSignatureError:
+        # refresh-токен истёк
+        raise credentials_exception
+    except jwt.PyJWTError:
+        # подпись неверна или токен повреждён
+        raise credentials_exception
+
+    # Проверяем, что пользователь существует и активен
+    result = await db.scalars(
+        select(UserModel).where(
+            UserModel.email == email,
+            UserModel.is_active == True
+        )
+    )
+    user = result.first()
+    if user is None:
+        raise credentials_exception
+
+    return user
+
+
+# def get_product(product_id: int, db: Session = Depends(get_db)) -> ProductSchema:
+# async def get_product_find(product_id: int, db: AsyncSession = Depends(get_async_db)) -> ProductSchema:
+async def get_product_find(product_id: int, db: AsyncSession) -> ProductSchema:
+    """
+    Проверка существования товара
+    :param product_id:
+    :param db:
+    :return: Выборка по товару db_product
+    """
+    # db_product = db.scalars(select(ProductModel)
+    #                         .where(ProductModel.is_active == True,
+    #                                ProductModel.id == product_id)
+    #                         ).first()
+
+    db_product = (await db.scalars(select(ProductModel)
+                            .where(ProductModel.is_active == True,
+                                   ProductModel.id == product_id)
+                            )).first()
+    if db_product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    return db_product
+
+
+# async def get_category(category_id: int, db: AsyncSession = Depends(get_async_db)) -> None:
+async def get_category(category_id: int, db: AsyncSession):
+    """
+    Проверка существования категории
+    :param category_id:
+    :param db:
+    :return: None
+    """
+
+    # category = db.scalars(select(CategoryModel)
+    #                       .where(CategoryModel.is_active == True,
+    #                              CategoryModel.id == category_id)
+    #                       ).first()
+
+    category = (await db.scalars(select(CategoryModel)
+                          .where(CategoryModel.is_active == True,
+                                 CategoryModel.id == category_id)
+                          )).first()
+    if category is None:
+        raise HTTPException(status_code=400, detail="Parent category not found")

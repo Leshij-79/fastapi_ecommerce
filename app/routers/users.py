@@ -1,4 +1,4 @@
-import jwt
+# import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,7 +8,8 @@ from app.models.users import User as UserModel
 from app.schemas import UserCreate, User as UserSchema, RefreshTokenRequest
 from app.db_depends import get_async_db
 from app.auth import hash_password, verify_password, create_access_token, create_refresh_token
-from app.config import SECRET_KEY, ALGORITHM
+# from app.config import SECRET_KEY, ALGORITHM
+from app.services.services import for_tokens
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -77,48 +78,14 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSessi
 
 
 @router.post("/refresh-token")
-async def refresh_token(
+async def auth_refresh_token(
     body: RefreshTokenRequest,
     db: AsyncSession = Depends(get_async_db),
 ):
     """
     Обновляет refresh-токен, принимая старый refresh-токен в теле запроса.
     """
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate refresh token",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-
-    old_refresh_token = body.refresh_token
-
-    try:
-        payload = jwt.decode(old_refresh_token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str | None = payload.get("sub")
-        token_type: str | None = payload.get("token_type")
-
-        # Проверяем, что токен действительно refresh
-        if email is None or token_type != "refresh":
-            raise credentials_exception
-
-    except jwt.ExpiredSignatureError:
-        # refresh-токен истёк
-        raise credentials_exception
-    except jwt.PyJWTError:
-        # подпись неверна или токен повреждён
-        raise credentials_exception
-
-    # Проверяем, что пользователь существует и активен
-    result = await db.scalars(
-        select(UserModel).where(
-            UserModel.email == email,
-            UserModel.is_active == True
-        )
-    )
-    user = result.first()
-    if user is None:
-        raise credentials_exception
-
+    user = await for_tokens(body, db)
     # Генерируем новый refresh-токен
     new_refresh_token = create_refresh_token(
         data={"sub": user.email, "role": user.role, "id": user.id}
@@ -126,5 +93,26 @@ async def refresh_token(
 
     return {
         "refresh_token": new_refresh_token,
+        "token_type": "bearer",
+    }
+
+
+@router.post("/access-token")
+async def auth_access_token(
+    body: RefreshTokenRequest,
+    db: AsyncSession = Depends(get_async_db),
+):
+    """
+    Обновляет access-токен, принимая старый access-токен в теле запроса.
+    """
+    user = await for_tokens(body, db)
+
+    # Генерируем новый refresh-токен
+    new_access_token = create_access_token(
+        data={"sub": user.email, "role": user.role, "id": user.id}
+    )
+
+    return {
+        "access_token": new_access_token,
         "token_type": "bearer",
     }
