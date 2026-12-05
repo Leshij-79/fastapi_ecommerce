@@ -63,7 +63,8 @@ async def update_review(
     review_id: int,
     review: ReviewCreate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: UserModel = Depends(get_current_buyer)
+    current_user: UserModel = Depends(get_current_buyer),
+    admin: UserModel = Depends(get_current_admin)
 ):
     """
     Обновляет отзыв, если он принадлежит текущему покупателю (только для 'buyer').
@@ -76,10 +77,16 @@ async def update_review(
     db_review = result.first()
 
     if not db_review:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Review not found"
+        )
 
-    if db_review.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only update your own review")
+    if db_review.user_id != current_user.id or db_review.user_id != admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only update your own review or admin"
+        )
 
     await db.execute(
         update(ReviewsModel).where(ProductModel.id == review_id).values(**review.model_dump())

@@ -19,4 +19,4 @@ class User(Base):
     role: Mapped[str] = mapped_column(String, default="buyer")  # "buyer" or "seller"
 
     products: Mapped[list["Product"]] = relationship("Product", back_populates="seller")
-    reviews: Mapped[list["ReviewModel"]] = relationship("ReviewModel", back_populates="seller")
+    reviews: Mapped[list["ReviewsModel"]] = relationship("ReviewsModel", back_populates="user")
