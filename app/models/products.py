@@ -29,3 +29,4 @@ class Product(Base):
 
     category: Mapped["Category"] = relationship("Category", back_populates="products")
     seller: Mapped["User"] = relationship("User", back_populates="products")
+    reviews: Mapped["ReviewModel"] = relationship("ReviewModel", back_populates="products")

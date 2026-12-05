@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import SECRET_KEY, ALGORITHM
 from app.db_depends import get_async_db
 from app.models.users import User as UserModel
+from app.services.services import get_current_user
 
 
 password_hash = PasswordHash.recommended()
@@ -80,56 +81,6 @@ def create_refresh_token(data: dict):
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-async def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: AsyncSession = Depends(get_async_db),
-):
-    """
-    Проверяет JWT и возвращает текущего пользователя из базы данных.
-    """
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-
-    try:
-        payload = jwt.decode(
-            token,
-            SECRET_KEY,
-            algorithms=[ALGORITHM],
-        )
-
-        email: str | None = payload.get("sub")
-        token_type: str | None = payload.get("token_type")  # New
-        if email is None or token_type != "access":  # New
-            raise credentials_exception
-
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has expired",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    except jwt.PyJWTError:
-        raise credentials_exception
-
-    result = await db.scalars(
-        select(UserModel).where(
-            UserModel.email == email,
-            UserModel.is_active == True,
-        )
-    )
-
-    user = result.first()
-
-    if user is None:
-        raise credentials_exception
-
-    return user
-
-
 async def get_current_seller(current_user: UserModel = Depends(get_current_user)):
     """
     Проверяет, что пользователь имеет роль 'seller'.
@@ -145,4 +96,13 @@ async def get_current_admin(current_user: UserModel = Depends(get_current_user))
     """
     if current_user.role != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only administrators can perform this action")
+    return current_user
+
+
+async def get_current_buyer(current_user: UserModel = Depends(get_current_user)):
+    """
+    Проверяет, что пользователь имеет роль 'buyer'.
+    """
+    if current_user.role != "buyer":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only buyers can perform this action")
     return current_user
