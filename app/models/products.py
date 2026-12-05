@@ -1,11 +1,17 @@
 from decimal import Decimal
+# from typing import TYPE_CHECKING
 
-from sqlalchemy import Integer, String, Boolean, Numeric, ForeignKey
+from sqlalchemy import Integer, String, Boolean, Numeric, ForeignKey, Float
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+#
+# from app.models.categories import Category
+# from app.models.users import User
 
-from app.models.categories import Category
+# if TYPE_CHECKING:
+#     from app.models.categories import Category
+#     from app.models.users import User
 
 
 class Product(Base):
@@ -19,5 +25,9 @@ class Product(Base):
     stock: Mapped[int] = mapped_column(Integer, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), nullable=False)
+    seller_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    rating: Mapped[float] = mapped_column(Float, default=0.0, server_default='0')
 
     category: Mapped["Category"] = relationship("Category", back_populates="products")
+    seller: Mapped["User"] = relationship("User", back_populates="products")
+    reviews: Mapped[list["ReviewsModel"]] = relationship("ReviewsModel", back_populates="product")
