@@ -86,7 +86,7 @@ class ReviewCreate(BaseModel):
     grade: int = Field(..., ge=1, le=5, description="Оценка товара, указанная в отзыве")
 
 
-class Review(BaseModel):
+class ReviewSchema(BaseModel):
     """
     Модель для ответа с данными отзыва.
     Используется в GET-запросах.

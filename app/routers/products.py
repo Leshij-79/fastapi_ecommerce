@@ -172,8 +172,13 @@ async def update_product(
     """
     Обновляет товар, если он принадлежит текущему продавцу (только для 'seller').
     """
-    result = await db.scalars(select(ProductModel).where(ProductModel.id == product_id, ProductModel.is_active == True))
+    result = await db.scalars(select(ProductModel).
+                              where(
+        ProductModel.id == product_id,
+        ProductModel.is_active == True)
+    )
     db_product = result.first()
+
     if not db_product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     if db_product.seller_id != current_user.id:
