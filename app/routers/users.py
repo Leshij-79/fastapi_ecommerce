@@ -107,7 +107,7 @@ async def auth_access_token(
     """
     user = await for_tokens(body, db)
 
-    # Генерируем новый refresh-токен
+    # Генерируем новый access-токен
     new_access_token = create_access_token(
         data={"sub": user.email, "role": user.role, "id": user.id}
     )
