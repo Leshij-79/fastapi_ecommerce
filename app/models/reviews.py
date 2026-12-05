@@ -12,7 +12,7 @@ class ReviewsModel(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey('users.id'), nullable=False)
     product_id: Mapped[int] = mapped_column(Integer, ForeignKey('products.id'), nullable=False)
-    comment: Mapped[str] = mapped_column(Text, nullable=True)
+    comment: Mapped[str |None] = mapped_column(Text, nullable=True)
     comment_date: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     grade: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
