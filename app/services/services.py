@@ -1,7 +1,7 @@
 import jwt
 from fastapi import HTTPException, status, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func, update
 
 from app.auth import oauth2_scheme
 from app.db_depends import get_async_db
@@ -155,11 +155,6 @@ async def get_review_find(review_id: int, db: AsyncSession) -> ReviewSchema:
     :param db:
     :return: Выборка по отзыву db_review
     """
-    # db_product = db.scalars(select(ProductModel)
-    #                         .where(ProductModel.is_active == True,
-    #                                ProductModel.id == product_id)
-    #                         ).first()
-
     db_review = (await db.scalars(select(ReviewsModel)
                             .where(ReviewsModel.is_active == True,
                                    ReviewsModel.id == review_id)
@@ -168,3 +163,22 @@ async def get_review_find(review_id: int, db: AsyncSession) -> ReviewSchema:
         raise HTTPException(status_code=404, detail="Review not found")
 
     return db_review
+
+
+async def update_product_rating(product_id: int, db: AsyncSession):
+    result = await db.execute(select(func.avg(ReviewsModel.grade)).
+                              where(ProductModel.id == product_id,
+                                    ProductModel.is_active == True
+                                    )
+                              )
+
+    avg_product_rating = result.scalars()
+
+    await (db.execute(update(ProductModel)
+                      .where(ProductModel.id == product_id,
+                           ProductModel.is_active == True)
+                      .values(rating=float(avg_product_rating or 0))
+                      )
+           )
+    await db.commit()
+

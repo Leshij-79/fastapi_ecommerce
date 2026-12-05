@@ -10,7 +10,7 @@ from app.models.reviews import ReviewsModel
 from app.models.users import User as UserModel
 from app.models.products import Product as ProductModel
 from app.schemas import ReviewSchema, ReviewCreate
-from app.services.services import get_review_find
+from app.services.services import get_review_find, update_product_rating
 
 router = APIRouter(
     prefix="/reviews",
@@ -19,7 +19,7 @@ router = APIRouter(
 
 
 @router.get("/", response_model=list[ReviewSchema], status_code=status.HTTP_200_OK)
-async def get_all_reviews(db: AsyncSession = Depends(get_async_db)) -> Sequence[ReviewSchema]:
+async def get_all_reviews(db: AsyncSession = Depends(get_async_db)) -> list[ReviewSchema]:
     """
     Возвращает список всех товаров.
     """
@@ -54,6 +54,8 @@ async def create_review(
     db.add(db_review)
     await db.commit()
     await db.refresh(db_review)
+
+    await update_product_rating(db_review.id, db)
 
     return db_review
 
@@ -93,6 +95,8 @@ async def update_review(
     )
     await db.commit()
     await db.refresh(db_review)  # Для консистентности данных
+
+    await update_product_rating(review_id, db)
 
     return db_review
 
@@ -135,5 +139,7 @@ async def delete_review(
     )
     await db.commit()
     await db.refresh(review)  # Для возврата is_active = False
+
+    await update_product_rating(review_id, db)
 
     return review
