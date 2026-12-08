@@ -9,7 +9,7 @@ from app.db_depends import get_async_db
 from app.models.reviews import ReviewsModel
 from app.models.users import User as UserModel
 from app.models.products import Product as ProductModel
-from app.schemas import ReviewSchema, ReviewCreate
+from app.schemas.review import ReviewSchema, ReviewCreate
 from app.services.services import get_review_find, update_product_rating
 
 router = APIRouter(
