@@ -1,3 +1,4 @@
+from enum import Enum
 from typing import Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
@@ -38,6 +39,16 @@ router = APIRouter(
 #     return products
 
 
+class ProductSortField(str, Enum):  # new
+    id = "id"
+    created_at = "created_at"
+
+
+class SortDir(str, Enum):  # new
+    asc = "asc"
+    desc = "desc"
+
+
 @router.get("/", response_model=ProductList)
 async def get_all_products(
         page: int = Query(1, ge=1),
@@ -52,6 +63,10 @@ async def get_all_products(
             None, description="true — только товары в наличии, false — только без остатка"),
         seller_id: int | None = Query(
             None, description="ID продавца для фильтрации"),
+        sort_by: ProductSortField = Query(
+            ProductSortField.id, description="Поле сортировки"),
+        sort_dir: SortDir = Query(
+            SortDir.asc, description="Направление сортировки"),
         db: AsyncSession = Depends(get_async_db),
 ):
     """
@@ -78,6 +93,13 @@ async def get_all_products(
     if seller_id is not None:
         filters.append(ProductModel.seller_id == seller_id)
 
+    SORT_MAPPING = {
+        ProductSortField.id: ProductModel.id,
+        ProductSortField.created_at: ProductModel.created_at,
+    }
+    sort_by_mapping = SORT_MAPPING[sort_by]
+    sort_conditions = sort_by_mapping.asc() if sort_dir == SortDir.asc else sort_by_mapping.desc()
+
     # Подсчёт общего количества с учётом фильтров
     total_stmt = select(func.count()).select_from(ProductModel).where(*filters)
     total = await db.scalar(total_stmt) or 0
@@ -86,7 +108,8 @@ async def get_all_products(
     products_stmt = (
         select(ProductModel)
         .where(*filters)
-        .order_by(ProductModel.id)
+        # .order_by(ProductModel.id)
+        .order_by(sort_conditions)
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
