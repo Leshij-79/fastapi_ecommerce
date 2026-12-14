@@ -20,5 +20,9 @@ class CartItem(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now(), nullable=True)
 
-    user: Mapped["User"] = relationship("User", back_populates="cart_items")
-    product: Mapped["Product"] = relationship("Product", back_populates="cart_items")
+    user: Mapped["User"] = relationship("User",
+                                        back_populates="cart_items"
+                                        )
+    product: Mapped["Product"] = relationship("Product",
+                                              back_populates="cart_items"
+                                              )
