@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models.categories import Category as CategoryModel
 from app.models.users import User as UserModel
-from app.schemas import Category as CategorySchema, CategoryCreate
+from app.schemas.category import Category as CategorySchema, CategoryCreate
 from app.db_depends import get_db, get_async_db
 from app.auth import get_current_admin
 

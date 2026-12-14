@@ -17,8 +17,14 @@ class ReviewsModel(Base):
     grade: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
-    user: Mapped["User"] = relationship("User", back_populates="reviews")
-    product: Mapped["Product"] = relationship("Product", back_populates="reviews")
+    user: Mapped["User"] = relationship(
+        "User",
+        back_populates="reviews"
+    )
+    product: Mapped["Product"] = relationship(
+        "Product",
+        back_populates="reviews"
+    )
 
     __table_args__ = (
         CheckConstraint('grade >= 1 AND grade <= 5', name='check_grade_range'),
