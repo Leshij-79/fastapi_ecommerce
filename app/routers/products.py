@@ -1,14 +1,15 @@
+from enum import Enum
 from typing import Sequence
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, update
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy import select, update, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 # from sqlalchemy.orm import Session
 
 from app.models.products import Product as ProductModel
 from app.models.categories import Category as CategoryModel
 from app.models.users import User as UserModel
-from app.schemas import Product as ProductSchema, ProductCreate
+from app.schemas.product import Product as ProductSchema, ProductCreate, ProductList
 from app.db_depends import get_async_db
 from app.auth import get_current_seller
 from app.services.services import get_product_find, get_category
@@ -21,21 +22,144 @@ router = APIRouter(
 )
 
 
-@router.get("/", response_model=list[ProductSchema], status_code=status.HTTP_200_OK)
-async def get_all_products(db: AsyncSession = Depends(get_async_db)) -> Sequence[ProductSchema]:
-    """
-    Возвращает список всех товаров.
-    """
-    # products = db.scalars(
-    #     select(ProductModel)
-    #     .where(ProductModel.is_active == True)
-    # ).all()
+# @router.get("/", response_model=list[ProductSchema], status_code=status.HTTP_200_OK)
+# async def get_all_products(db: AsyncSession = Depends(get_async_db)) -> Sequence[ProductSchema]:
+#     """
+#     Возвращает список всех товаров.
+#     """
+#     # products = db.scalars(
+#     #     select(ProductModel)
+#     #     .where(ProductModel.is_active == True)
+#     # ).all()
+#
+#     products = (await db.scalars(
+#         select(ProductModel)
+#         .where(ProductModel.is_active == True)
+#     )).all()
+#     return products
 
-    products = (await db.scalars(
-        select(ProductModel)
-        .where(ProductModel.is_active == True)
-    )).all()
-    return products
+
+class ProductSortField(str, Enum):  # new
+    id = "id"
+    created_at = "created_at"
+
+
+class SortDir(str, Enum):  # new
+    asc = "asc"
+    desc = "desc"
+
+
+@router.get("/", response_model=ProductList)
+async def get_all_products(
+        page: int = Query(1, ge=1),
+        page_size: int = Query(20, ge=1, le=100),
+        category_id: int | None = Query(
+            None, description="ID категории для фильтрации"),
+        search: str | None = Query(
+            None, min_length=1, description="Поиск по названию товара"),
+        min_price: float | None = Query(
+            None, ge=0, description="Минимальная цена товара"),
+        max_price: float | None = Query(
+            None, ge=0, description="Максимальная цена товара"),
+        in_stock: bool | None = Query(
+            None, description="true — только товары в наличии, false — только без остатка"),
+        seller_id: int | None = Query(
+            None, description="ID продавца для фильтрации"),
+        sort_by: ProductSortField = Query(
+            ProductSortField.id, description="Поле сортировки"),
+        sort_dir: SortDir = Query(
+            SortDir.asc, description="Направление сортировки"),
+        db: AsyncSession = Depends(get_async_db),
+):
+    """
+    Возвращает список всех активных товаров с поддержкой фильтров.
+    """
+    # Проверка логики min_price <= max_price
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="min_price не может быть больше max_price",
+        )
+
+    # Формируем список фильтров
+    filters = [ProductModel.is_active == True]
+
+    if category_id is not None:
+        filters.append(ProductModel.category_id == category_id)
+    if min_price is not None:
+        filters.append(ProductModel.price >= min_price)
+    if max_price is not None:
+        filters.append(ProductModel.price <= max_price)
+    if in_stock is not None:
+        filters.append(ProductModel.stock > 0 if in_stock else ProductModel.stock == 0)
+    if seller_id is not None:
+        filters.append(ProductModel.seller_id == seller_id)
+
+    SORT_MAPPING = {
+        ProductSortField.id: ProductModel.id,
+        ProductSortField.created_at: ProductModel.created_at,
+    }
+    sort_by_mapping = SORT_MAPPING[sort_by]
+    sort_conditions = sort_by_mapping.asc() if sort_dir == SortDir.asc else sort_by_mapping.desc()
+
+    # Подсчёт общего количества с учётом фильтров
+    total_stmt = select(func.count()).select_from(ProductModel).where(*filters)
+
+    rank_col = None
+    if search is not None:
+        search_value = search.strip()
+        if search_value:
+            # filters.append(func.lower(ProductModel.name).like(f"%{search_value.lower()}%"))
+            ts_query = func.websearch_to_tsquery('english', search_value)
+            filters.append(ProductModel.tsv.op('@@')(ts_query))
+            rank_col = func.ts_rank_cd(ProductModel.tsv, ts_query).label("rank")
+            # total с учётом полнотекстового фильтра
+            total_stmt = select(func.count()).select_from(ProductModel).where(*filters)
+
+
+    total = await db.scalar(total_stmt) or 0
+
+    # Выборка товаров с фильтрами и пагинацией
+    # products_stmt = (
+    #     select(ProductModel)
+    #     .where(*filters)
+    #     # .order_by(ProductModel.id)
+    #     .order_by(sort_conditions)
+    #     .offset((page - 1) * page_size)
+    #     .limit(page_size)
+    # )
+    # items = (await db.scalars(products_stmt)).all()
+
+    # Основной запрос (если есть поиск — добавим ранг в выборку и сортировку)
+    if rank_col is not None:
+        products_stmt = (
+            select(ProductModel, rank_col)
+            .where(*filters)
+            .order_by(desc(rank_col), ProductModel.id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        result = await db.execute(products_stmt)
+        rows = result.all()
+        items = [row[0] for row in rows]    # сами объекты
+        # при желании можно вернуть ранг в ответе
+        # ranks = [row.rank for row in rows]
+    else:
+        products_stmt = (
+            select(ProductModel)
+            .where(*filters)
+            .order_by(ProductModel.id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        items = (await db.scalars(products_stmt)).all()
+
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
 
 
 # @router.post("/", response_model=ProductSchema, status_code=status.HTTP_201_CREATED)
