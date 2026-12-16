@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.routers import categories, products, users, reviews, cart, orders
+from app.routers import categories, products, users, reviews, cart, orders, payments
 
 from fastapi.staticfiles import StaticFiles  # Для медиа
 
@@ -17,6 +17,7 @@ app.include_router(users.router)
 app.include_router(reviews.router)
 app.include_router(cart.router)
 app.include_router(orders.router)
+app.include_router(payments.router)
 
 # Для медиа
 
