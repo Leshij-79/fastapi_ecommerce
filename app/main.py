@@ -1,6 +1,8 @@
 from fastapi import FastAPI
 
-from app.routers import categories, products, users, reviews, cart
+from app.routers import categories, products, users, reviews, cart, orders, payments
+
+from fastapi.staticfiles import StaticFiles  # Для медиа
 
 # Создаём приложение FastAPI
 app = FastAPI(
@@ -14,6 +16,12 @@ app.include_router(products.router)
 app.include_router(users.router)
 app.include_router(reviews.router)
 app.include_router(cart.router)
+app.include_router(orders.router)
+app.include_router(payments.router)
+
+# Для медиа
+
+app.mount("/media", StaticFiles(directory="media"), name="media")
 
 
 # Корневой эндпоинт для проверки
