@@ -44,3 +44,10 @@ class OrderCheckoutResponse(BaseModel):
         None,
         description="URL для перехода на оплату в YooKassa",
     )
+
+
+class OrderStatus(BaseModel):
+    order_id: int = Field(...,description='ID Заказа')
+    status: str = Field(...,description='Статус заказа')
+    paid_at: datetime | None = Field(...,description='Время заказа')
+    message: str =Field(...,description='Сообщения пользователю ')
