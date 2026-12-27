@@ -9,7 +9,10 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, Asyn
 
 # Строка подключения для SQLite
 # DATABASE_URL = "sqlite:///ecommerce.db"
-DATABASE_URL = config("DATABASE_URL")
+# DATABASE_URL = config("DATABASE_URL")
+# DATABASE_URL = config("DATABASE_URL_PG")
+# DATABASE_URL = "postgresql+asyncpg://ecommerce_user:xxxxxxxx@db:5432/ecommerce_db"
+DATABASE_URL = config("DATABASE_URL_PG_DOCKER")
 
 # Пример для PostgreSQL:
 # DATABASE_URL = "postgresql+psycopg2://username:password@localhost:5432/dbname"
