@@ -11,7 +11,7 @@ from app.models.cart_items import CartItem as CartItemModel
 from app.models.orders import Order as OrderModel, OrderItem as OrderItemModel
 from app.models.users import User as UserModel
 from app.payments import create_yookassa_payment
-from app.schemas.orders import Order as OrderSchema, OrderList, OrderCheckoutResponse
+from app.schemas.orders import Order as OrderSchema, OrderList, OrderCheckoutResponse, OrderStatus
 
 router = APIRouter(
     prefix="/orders",
@@ -233,4 +233,36 @@ async def checkout_order(
     return OrderCheckoutResponse(
         order=created_order,
         confirmation_url=payment_info.get("confirmation_url"),
+    )
+
+
+@router.get("/{order_id}/status", response_model=OrderStatus)
+async def get_order_paid_status(
+    order_id: int,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: UserModel = Depends(get_current_user),
+):
+    """
+    Возвращает статус оплаты заказа
+    """
+    stmt_order = select(OrderModel).where(OrderModel.id == order_id)
+    order = (await db.scalars(stmt_order)).first()
+    if not order or order.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    if order.status == "paid":
+        message = f"Спасибо! Заказ {order.id} оплачен. Ожидайте доставку."
+    elif order.status == "canceled" or order.status == "failed":
+        message = "Оплата не прошла. Попробуйте ещё раз."
+    elif order.status == "pending":
+        message = "Оплата в процессе..."
+    else:
+        raise HTTPException(status_code=500, detail='Неизвестный статус заказа ')
+
+    return OrderStatus(
+        order_id=order.id,
+        status=order.status,
+        paid_at=order.paid_at,
+        message=message
     )

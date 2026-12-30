@@ -2,6 +2,7 @@
 #*.toml
 #*__init__.py
 #.flake8
+certbot/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
